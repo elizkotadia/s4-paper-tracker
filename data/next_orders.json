@@ -1,0 +1,95 @@
+{
+  "generated_at_ist": "2026-12-13 11:45:01 IST",
+  "for_date": "2026-12-11",
+  "orders": [
+    {
+      "side": "BUY",
+      "symbol": "CUPID",
+      "qty": 27,
+      "approx_price": 465.8978,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 1, M0 +558.8%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "ATHERENERG",
+      "qty": 6,
+      "approx_price": 2025.033,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 2, M0 +195.1%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "MTARTECH",
+      "qty": 1,
+      "approx_price": 7129.1778,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 3, M0 +181.6%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "LAURUSLABS",
+      "qty": 4,
+      "approx_price": 2728.086,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 4, M0 +167.4%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "WELCORP",
+      "qty": 5,
+      "approx_price": 2205.904,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 5, M0 +161.4%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "HFCL",
+      "qty": 71,
+      "approx_price": 182.8238,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 6, M0 +158.4%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "ACUTAAS",
+      "qty": 3,
+      "approx_price": 4256.375,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 7, M0 +144.0%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "SYRMA",
+      "qty": 7,
+      "approx_price": 1639.9563,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 8, M0 +106.1%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "MCX",
+      "qty": 3,
+      "approx_price": 4112.6597,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 9, M0 +101.4%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "DIVISLAB",
+      "qty": 1,
+      "approx_price": 12740.0815,
+      "sleeve": "momentum",
+      "reason": "Initial momentum buy (rank 10, M0 +99.0%)"
+    },
+    {
+      "side": "BUY",
+      "symbol": "GOLDBEES",
+      "qty": 382,
+      "approx_price": 104.5266,
+      "sleeve": "gold",
+      "reason": "Initial gold allocation (20% target)"
+    }
+  ],
+  "notes": "Initial S4 paper portfolio deployment."
+}

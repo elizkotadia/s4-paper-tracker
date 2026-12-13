@@ -1,0 +1,12 @@
+date,sleeve,side,symbol,qty,price,gross_val,charges,dp_charge,net_val,reason
+2026-12-11,momentum,BUY,CUPID,27,465.8978,12579.24,14.92,0.0,12594.16,"Initial momentum buy (rank 1, M0 +558.8%)"
+2026-12-11,momentum,BUY,ATHERENERG,6,2025.033,12150.2,14.41,0.0,12164.61,"Initial momentum buy (rank 2, M0 +195.1%)"
+2026-12-11,momentum,BUY,MTARTECH,1,7129.1778,7129.18,8.46,0.0,7137.63,"Initial momentum buy (rank 3, M0 +181.6%)"
+2026-12-11,momentum,BUY,LAURUSLABS,4,2728.086,10912.34,12.94,0.0,10925.29,"Initial momentum buy (rank 4, M0 +167.4%)"
+2026-12-11,momentum,BUY,WELCORP,5,2205.904,11029.52,13.08,0.0,11042.6,"Initial momentum buy (rank 5, M0 +161.4%)"
+2026-12-11,momentum,BUY,HFCL,71,182.8238,12980.49,15.4,0.0,12995.89,"Initial momentum buy (rank 6, M0 +158.4%)"
+2026-12-11,momentum,BUY,ACUTAAS,3,4256.375,12769.12,15.15,0.0,12784.27,"Initial momentum buy (rank 7, M0 +144.0%)"
+2026-12-11,momentum,BUY,SYRMA,7,1639.9563,11479.69,13.62,0.0,11493.31,"Initial momentum buy (rank 8, M0 +106.1%)"
+2026-12-11,momentum,BUY,MCX,3,4112.6597,12337.98,14.64,0.0,12352.61,"Initial momentum buy (rank 9, M0 +101.4%)"
+2026-12-11,momentum,BUY,DIVISLAB,1,12740.0815,12740.08,15.11,0.0,12755.19,"Initial momentum buy (rank 10, M0 +99.0%)"
+2026-12-11,gold,BUY,GOLDBEES,382,104.5266,39929.15,47.36,0.0,39976.51,Initial gold allocation (20% target)

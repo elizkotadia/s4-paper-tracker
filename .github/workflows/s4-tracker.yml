@@ -1,0 +1,83 @@
+name: S4 Paper-Trading Tracker
+
+on:
+  schedule:
+    # 08:45 IST (03:15 UTC) Mon-Fri -> pre-market order check / execution
+    - cron: "15 3 * * 1-5"
+    # 16:30 IST (11:00 UTC) Mon-Fri -> post-market EOD mark-to-market & dashboard
+    - cron: "0 11 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: "Run phase"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - pre
+          - post
+
+permissions:
+  contents: write
+
+concurrency:
+  group: s4-tracker
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Determine phase and run S4 tracker
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          DISPATCH_PHASE: ${{ github.event.inputs.phase }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            PHASE="${DISPATCH_PHASE:-both}"
+          elif [ "$SCHEDULE_CRON" = "15 3 * * 1-5" ]; then
+            PHASE="pre"
+          elif [ "$SCHEDULE_CRON" = "0 11 * * 1-5" ]; then
+            PHASE="post"
+          else
+            PHASE="both"
+          fi
+          echo "Running S4 tracker with --phase $PHASE"
+          python run_s4.py --phase "$PHASE"
+
+      - name: Send optional email notification
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: python notify.py
+
+      - name: Commit and push updated data and dashboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data docs
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            TODAY_IST="$(TZ=Asia/Kolkata date +%Y-%m-%d)"
+            git commit -m "S4 update ${TODAY_IST} [skip ci]"
+            git push
+          fi

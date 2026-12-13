@@ -1,0 +1,103 @@
+{
+  "mode": "PAPER",
+  "start_date": "2026-12-11",
+  "start_capital": 200000.0,
+  "nifty_start": 25921.80078125,
+  "cash": 43777.90783530487,
+  "holdings": [
+    {
+      "sleeve": "momentum",
+      "symbol": "CUPID",
+      "qty": 27,
+      "entry_date": "2026-12-11",
+      "avg_cost": 466.4505
+    },
+    {
+      "sleeve": "momentum",
+      "symbol": "ATHERENERG",
+      "qty": 6,
+      "entry_date": "2026-12-11",
+      "avg_cost": 2027.4351
+    },
+    {
+      "sleeve": "momentum",
+      "symbol": "MTARTECH",
+      "qty": 1,
+      "entry_date": "2026-12-11",
+      "avg_cost": 7137.6346
+    },
+    {
+      "sleeve": "momentum",
+      "symbol": "LAURUSLABS",
+      "qty": 4,
+      "entry_date": "2026-12-11",
+      "avg_cost": 2731.3221
+    },
+    {
+      "sleeve": "momentum",
+      "symbol": "WELCORP",
+      "qty": 5,
+      "entry_date": "2026-12-11",
+      "avg_cost": 2208.5207
+    },
+    {
+      "sleeve": "momentum",
+      "symbol": "HFCL",
+      "qty": 71,
+      "entry_date": "2026-12-11",
+      "avg_cost": 183.0407
+    },
+    {
+      "sleeve": "momentum",
+      "symbol": "ACUTAAS",
+      "qty": 3,
+      "entry_date": "2026-12-11",
+      "avg_cost": 4261.424
+    },
+    {
+      "sleeve": "momentum",
+      "symbol": "SYRMA",
+      "qty": 7,
+      "entry_date": "2026-12-11",
+      "avg_cost": 1641.9016
+    },
+    {
+      "sleeve": "momentum",
+      "symbol": "MCX",
+      "qty": 3,
+      "entry_date": "2026-12-11",
+      "avg_cost": 4117.5383
+    },
+    {
+      "sleeve": "momentum",
+      "symbol": "DIVISLAB",
+      "qty": 1,
+      "entry_date": "2026-12-11",
+      "avg_cost": 12755.1941
+    },
+    {
+      "sleeve": "gold",
+      "symbol": "GOLDBEES",
+      "qty": 382,
+      "entry_date": "2026-12-11",
+      "avg_cost": 104.6505
+    }
+  ],
+  "pending_div_trades": [],
+  "processed_div_events": [],
+  "last_rebalance_month": "2026-12",
+  "last_prices": {
+    "CUPID": 465.2,
+    "ATHERENERG": 2022.0,
+    "MTARTECH": 7118.5,
+    "LAURUSLABS": 2724.0,
+    "WELCORP": 2202.6001,
+    "HFCL": 182.55,
+    "ACUTAAS": 4250.0,
+    "SYRMA": 1637.5,
+    "MCX": 4106.5,
+    "DIVISLAB": 12721.0,
+    "GOLDBEES": 104.37
+  },
+  "last_updated_ist": "2026-12-13 11:45:10 IST"
+}
