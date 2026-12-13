@@ -7,3 +7,7 @@ __pycache__/
 agy.pid
 agy_build.log
 *.tmp
+BRIEF.md
+ref/
+agy_build.log
+agy.pid
