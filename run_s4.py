@@ -420,6 +420,26 @@ def run_post_phase(
     return 0
 
 
+def _phase_done_today(base_dir: Path, phase: str, today: date) -> bool:
+    """True if the committed state marks this phase as already completed on `today` (IST)."""
+    state = load_state(base_dir / "data")
+    if not state:
+        return False
+    key = "last_pre_date" if phase == "pre" else "last_post_date"
+    return str(state.get(key, "")) == today.isoformat()
+
+
+def _mark_phase_done(base_dir: Path, phase: str, today: date) -> None:
+    data_dir = base_dir / "data"
+    state = load_state(data_dir)
+    if state is None:
+        return
+    key = "last_pre_date" if phase == "pre" else "last_post_date"
+    if str(state.get(key, "")) != today.isoformat():
+        state[key] = today.isoformat()
+        save_state(data_dir, state)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="S4 Paper-Trading Tracker CLI")
     parser.add_argument("--dry-run", action="store_true", help="Compute portfolio/orders without writing data/")
@@ -433,6 +453,11 @@ def main() -> int:
     parser.add_argument("--as-of", type=str, default=None, help="Override IST date (YYYY-MM-DD)")
     parser.add_argument("--force", action="store_true", help="Run pre/post even on weekends/holidays")
     parser.add_argument("--no-refresh-universe", action="store_true", help="Skip network refresh of Nifty 500 CSV")
+    parser.add_argument(
+        "--skip-if-done-today",
+        action="store_true",
+        help="Skip a phase whose last_pre_date/last_post_date marker in state.json is already today (IST)",
+    )
     args = parser.parse_args()
 
     base_dir = Path(".").resolve()
@@ -456,14 +481,20 @@ def main() -> int:
         return 0
 
     phase = args.phase or "both"
-    if phase in ("pre", "both"):
-        rc = run_pre_phase(base_dir, cfg, as_of_date, force=args.force, refresh_universe=refresh_univ)
+    today_ist = datetime.now(IST).date()
+    for ph in ("pre", "post"):
+        if phase not in (ph, "both"):
+            continue
+        if args.skip_if_done_today and _phase_done_today(base_dir, ph, today_ist):
+            logger.info("%s phase already completed today (%s) — skipping (same-day guard).", ph, today_ist.isoformat())
+            continue
+        if ph == "pre":
+            rc = run_pre_phase(base_dir, cfg, as_of_date, force=args.force, refresh_universe=refresh_univ)
+        else:
+            rc = run_post_phase(base_dir, cfg, as_of_date, force=args.force, refresh_universe=refresh_univ)
         if rc != 0:
             return rc
-    if phase in ("post", "both"):
-        rc = run_post_phase(base_dir, cfg, as_of_date, force=args.force, refresh_universe=refresh_univ)
-        if rc != 0:
-            return rc
+        _mark_phase_done(base_dir, ph, today_ist)
     return 0
 
 

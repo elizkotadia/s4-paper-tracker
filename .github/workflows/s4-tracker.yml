@@ -4,8 +4,14 @@ on:
   schedule:
     # 08:45 IST (03:15 UTC) Mon-Fri -> pre-market order check / execution
     - cron: "15 3 * * 1-5"
+    # Backup pre-market runs (09:07 and 09:37 IST); no-op if pre already ran today
+    - cron: "37 3 * * 1-5"
+    - cron: "7 4 * * 1-5"
     # 16:30 IST (11:00 UTC) Mon-Fri -> post-market EOD mark-to-market & dashboard
     - cron: "0 11 * * 1-5"
+    # Backup EOD runs (16:53 and 17:23 IST); no-op if post already ran today
+    - cron: "23 11 * * 1-5"
+    - cron: "53 11 * * 1-5"
   workflow_dispatch:
     inputs:
       phase:
@@ -29,11 +35,15 @@ jobs:
   track:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout latest main
+        uses: actions/checkout@v7
+        with:
+          # Always use the tip of main, even when an old run is re-run
+          ref: main
+          fetch-depth: 0
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"
@@ -52,15 +62,22 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             PHASE="${DISPATCH_PHASE:-both}"
-          elif [ "$SCHEDULE_CRON" = "15 3 * * 1-5" ]; then
-            PHASE="pre"
-          elif [ "$SCHEDULE_CRON" = "0 11 * * 1-5" ]; then
-            PHASE="post"
           else
-            PHASE="both"
+            case "$SCHEDULE_CRON" in
+              "15 3 * * 1-5"|"37 3 * * 1-5"|"7 4 * * 1-5") PHASE="pre" ;;
+              "0 11 * * 1-5"|"23 11 * * 1-5"|"53 11 * * 1-5") PHASE="post" ;;
+              *) PHASE="both" ;;
+            esac
           fi
-          echo "Running S4 tracker with --phase $PHASE"
-          python run_s4.py --phase "$PHASE"
+          echo "Running S4 tracker with --phase $PHASE (event=$EVENT_NAME cron='$SCHEDULE_CRON')"
+          # Scheduled backup runs skip a phase already completed today (IST),
+          # based on last_pre_date / last_post_date markers in data/state.json.
+          # Manual dispatches always run.
+          GUARD=""
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            GUARD="--skip-if-done-today"
+          fi
+          python run_s4.py --phase "$PHASE" $GUARD
 
       - name: Send optional email notification
         env:
@@ -76,8 +93,20 @@ jobs:
           git add data docs
           if git diff --cached --quiet; then
             echo "No changes to commit."
-          else
-            TODAY_IST="$(TZ=Asia/Kolkata date +%Y-%m-%d)"
-            git commit -m "S4 update ${TODAY_IST} [skip ci]"
-            git push
+            exit 0
           fi
+          TODAY_IST="$(TZ=Asia/Kolkata date +%Y-%m-%d)"
+          git commit -m "S4 update ${TODAY_IST} [skip ci]"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            # Rebase our commit onto the latest main; on conflict prefer this run's output
+            if git rebase -X theirs origin/main && git push origin HEAD:main; then
+              echo "Pushed on attempt $attempt."
+              exit 0
+            fi
+            echo "Push attempt $attempt failed; retrying..."
+            git rebase --abort 2>/dev/null || true
+            sleep 5
+          done
+          echo "Failed to push after 3 attempts."
+          exit 1
