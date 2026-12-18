@@ -87,19 +87,19 @@
   "processed_div_events": [],
   "last_rebalance_month": "2026-12",
   "last_prices": {
-    "CUPID": 430.95,
-    "ATHERENERG": 2175.0,
-    "MTARTECH": 7114.5,
-    "LAURUSLABS": 2745.0,
-    "WELCORP": 2228.8,
-    "HFCL": 176.66,
-    "ACUTAAS": 4208.0,
-    "SYRMA": 1680.0,
-    "MCX": 4053.0,
-    "DIVISLAB": 12734.0,
-    "GOLDBEES": 103.04
+    "CUPID": 444.65,
+    "ATHERENERG": 2169.5,
+    "MTARTECH": 7165.5,
+    "LAURUSLABS": 2726.3999,
+    "WELCORP": 2297.0,
+    "HFCL": 179.15,
+    "ACUTAAS": 4263.0,
+    "SYRMA": 1696.5,
+    "MCX": 4121.1001,
+    "DIVISLAB": 12766.0,
+    "GOLDBEES": 102.54
   },
-  "last_updated_ist": "2026-12-18 11:48:24 IST",
+  "last_updated_ist": "2026-12-18 14:59:57 IST",
   "last_post_date": "2026-12-17",
-  "last_pre_date": "2026-12-17"
+  "last_pre_date": "2026-12-18"
 }
