@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import atexit
 import concurrent.futures
 import csv
 import io
 import logging
+import os
 import re
+import shutil
+import tempfile
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -35,6 +39,9 @@ NIFTY500_URLS = [
 
 NSE_HOMEPAGE_URL = "https://www.nseindia.com"
 NSE_CORP_ACTIONS_URL = "https://www.nseindia.com/api/corporates-corporateActions?index=equities"
+NSE_BHAVCOPY_URL_TMPL = "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{ddmmyyyy}.csv"
+NSE_INDEX_CLOSE_URL_TMPL = "https://nsearchives.nseindia.com/content/indices/ind_close_all_{ddmmyyyy}.csv"
+_YF_CACHE_CONFIGURED = False
 
 ETF_SUFFIXES = ("BEES", "ETF", "IETF", "LIQUID", "CASE")
 DIV_AMOUNT_RE = re.compile(
@@ -140,6 +147,43 @@ def _normalize_date_index(idx: pd.Index) -> pd.DatetimeIndex:
     return dt.normalize()
 
 
+def _configure_yf_cache() -> None:
+    """Use a per-process yfinance cache directory to avoid sqlite 'database is locked' errors."""
+    global _YF_CACHE_CONFIGURED
+    if _YF_CACHE_CONFIGURED:
+        return
+    try:
+        cache_dir = tempfile.mkdtemp(prefix=f"s4_yf_cache_{os.getpid()}_")
+        atexit.register(shutil.rmtree, cache_dir, True)
+        if hasattr(yf, "set_tz_cache_location"):
+            yf.set_tz_cache_location(cache_dir)
+        elif hasattr(yf, "cache") and hasattr(yf.cache, "set_cache_location"):
+            yf.cache.set_cache_location(cache_dir)
+        _YF_CACHE_CONFIGURED = True
+    except Exception as exc:
+        logger.debug("Unable to configure per-process yfinance cache dir: %s", exc)
+
+
+def _store_ticker_series(
+    raw: pd.DataFrame,
+    yf_ticker: str,
+    single: bool,
+    close_cols: dict[str, pd.Series],
+    vol_cols: dict[str, pd.Series],
+) -> None:
+    """Extract Close and Volume series for `yf_ticker` into `close_cols`/`vol_cols`."""
+    c_ser = _extract_ticker_series(raw, yf_ticker, "Close", single)
+    if c_ser is not None:
+        c_ser = c_ser.dropna()
+        if not c_ser.empty:
+            close_cols[yf_ticker] = c_ser
+    v_ser = _extract_ticker_series(raw, yf_ticker, "Volume", single)
+    if v_ser is not None:
+        v_ser = v_ser.dropna()
+        if not v_ser.empty:
+            vol_cols[yf_ticker] = v_ser
+
+
 def fetch_prices(
     symbols: Iterable[str],
     gold_symbol: str = "GOLDBEES",
@@ -148,8 +192,14 @@ def fetch_prices(
     chunk_size: int = 60,
     max_retries: int = 3,
     as_of_date: date | None = None,
+    threads: bool = False,
+    drop_incomplete_trailing: bool = True,
+    ffill_gold: bool = True,
+    strict: bool = True,
 ) -> dict:
     """Batch-download adjusted daily close and volume data via yfinance."""
+    _configure_yf_cache()
+
     eq_syms = sorted({str(s).strip().upper() for s in symbols if str(s).strip()})
     yf_to_sym: dict[str, str] = {f"{s}.NS": s for s in eq_syms}
     gold_yf = f"{gold_symbol}.NS"
@@ -173,7 +223,7 @@ def fetch_prices(
                     start=start_dt.isoformat(),
                     end=end_dt.isoformat(),
                     auto_adjust=True,
-                    threads=True,
+                    threads=threads,
                     progress=False,
                     group_by="ticker",
                 )
@@ -190,39 +240,71 @@ def fetch_prices(
             if attempt < max_retries:
                 time.sleep(1.5 * attempt)
 
-        if raw is None or raw.empty:
+        if raw is not None and not raw.empty:
+            raw = raw.copy()
+            raw.index = _normalize_date_index(raw.index)
+            raw = raw[~raw.index.duplicated(keep="last")].sort_index()
+            single = len(chunk) == 1
+            for yf_ticker in chunk:
+                _store_ticker_series(raw, yf_ticker, single, close_cols, vol_cols)
+        else:
             logger.warning("Empty yfinance chunk %d/%d", idx, len(chunks))
-            continue
 
-        raw = raw.copy()
-        raw.index = _normalize_date_index(raw.index)
-        raw = raw[~raw.index.duplicated(keep="last")].sort_index()
-        single = len(chunk) == 1
+        missing_in_chunk = [t for t in chunk if t not in close_cols]
+        if missing_in_chunk and (len(chunk) <= 25 or len(missing_in_chunk) <= 25):
+            for yf_ticker in missing_in_chunk:
+                for retry_idx in range(1, 3):
+                    try:
+                        s_raw = yf.download(
+                            tickers=yf_ticker,
+                            start=start_dt.isoformat(),
+                            end=end_dt.isoformat(),
+                            auto_adjust=True,
+                            threads=False,
+                            progress=False,
+                        )
+                        if s_raw is not None and not s_raw.empty:
+                            s_raw = s_raw.copy()
+                            s_raw.index = _normalize_date_index(s_raw.index)
+                            s_raw = s_raw[~s_raw.index.duplicated(keep="last")].sort_index()
+                            _store_ticker_series(s_raw, yf_ticker, True, close_cols, vol_cols)
+                            if yf_ticker in close_cols:
+                                break
+                    except Exception as exc:
+                        logger.warning(
+                            "yfinance single-ticker retry %d for %s failed: %s",
+                            retry_idx,
+                            yf_ticker,
+                            exc,
+                        )
+                    if retry_idx < 2:
+                        time.sleep(0.5)
 
-        for yf_ticker in chunk:
-            c_ser = _extract_ticker_series(raw, yf_ticker, "Close", single)
-            if c_ser is not None:
-                c_ser = c_ser.dropna()
-                if not c_ser.empty:
-                    close_cols[yf_ticker] = c_ser
-            v_ser = _extract_ticker_series(raw, yf_ticker, "Volume", single)
-            if v_ser is not None:
-                v_ser = v_ser.dropna()
-                if not v_ser.empty:
-                    vol_cols[yf_ticker] = v_ser
+    if strict:
+        if benchmark_symbol not in close_cols:
+            raise RuntimeError(f"Missing benchmark data for {benchmark_symbol}")
+        if gold_yf not in close_cols:
+            raise RuntimeError(f"Missing gold ETF data for {gold_yf}")
 
-    if benchmark_symbol not in close_cols:
-        raise RuntimeError(f"Missing benchmark data for {benchmark_symbol}")
-    if gold_yf not in close_cols:
-        raise RuntimeError(f"Missing gold ETF data for {gold_yf}")
+    if benchmark_symbol in close_cols:
+        nifty_close = close_cols[benchmark_symbol].sort_index()
+        nifty_close = nifty_close[nifty_close.index.date <= ref_date]
+        if strict and nifty_close.empty:
+            raise RuntimeError(f"No benchmark rows on or before {ref_date}")
+        market_dates = nifty_close.index
+    else:
+        all_ts = sorted({ts for ser in close_cols.values() for ts in ser.index if ts.date() <= ref_date})
+        market_dates = pd.DatetimeIndex(all_ts)
+        nifty_close = pd.Series(np.nan, index=market_dates, dtype="float64")
 
-    nifty_close = close_cols[benchmark_symbol].sort_index()
-    nifty_close = nifty_close[nifty_close.index.date <= ref_date]
-    if nifty_close.empty:
-        raise RuntimeError(f"No benchmark rows on or before {ref_date}")
-
-    # Align equity & gold frames to NSE trading dates present in benchmark/market data
-    market_dates = nifty_close.index
+    if market_dates.empty:
+        return {
+            "close": pd.DataFrame(dtype="float64"),
+            "volume": pd.DataFrame(dtype="float64"),
+            "gold_close": pd.Series(dtype="float64"),
+            "nifty_close": pd.Series(dtype="float64"),
+            "latest_date": None,
+        }
 
     eq_close_dict = {
         sym: close_cols[yf_t].reindex(market_dates)
@@ -237,12 +319,18 @@ def fetch_prices(
 
     close_df = pd.DataFrame(eq_close_dict, index=market_dates).astype("float64")
     volume_df = pd.DataFrame(eq_vol_dict, index=market_dates).astype("float64")
-    gold_close = close_cols[gold_yf].reindex(market_dates).ffill().astype("float64")
+    if gold_yf in close_cols:
+        gold_ser = close_cols[gold_yf].reindex(market_dates)
+        gold_close = (gold_ser.ffill() if ffill_gold else gold_ser).astype("float64")
+    else:
+        gold_close = pd.Series(np.nan, index=market_dates, dtype="float64")
 
     # Drop trailing date if virtually no equity tickers have data yet (e.g., partial intraday)
-    if len(close_df) > 1:
+    if drop_incomplete_trailing and len(close_df) > 1:
+        n_cols = max(1, close_df.shape[1])
+        min_valid = max(1, int(0.1 * n_cols)) if n_cols < 100 else max(10, int(0.1 * n_cols))
         last_valid = int(close_df.iloc[-1].notna().sum())
-        if last_valid < max(10, int(0.1 * max(1, close_df.shape[1]))):
+        if last_valid < min_valid:
             logger.warning(
                 "Dropping incomplete trailing market date %s (%d valid equities)",
                 market_dates[-1].date(),
@@ -262,6 +350,86 @@ def fetch_prices(
         "nifty_close": nifty_close,
         "latest_date": latest_date,
     }
+
+
+def parse_nse_bhavcopy_csv(text: str) -> dict[str, float]:
+    """Parse NSE sec_bhavdata_full_DDMMYYYY.csv into {SYMBOL: CLOSE_PRICE}."""
+    eq_prices: dict[str, float] = {}
+    be_prices: dict[str, float] = {}
+    reader = csv.DictReader(io.StringIO(text))
+    for row in reader:
+        clean = {str(k).strip().upper(): str(v).strip() for k, v in row.items() if k is not None}
+        sym = clean.get("SYMBOL", "").upper()
+        series = clean.get("SERIES", "").upper()
+        close_raw = clean.get("CLOSE_PRICE", "")
+        if not sym or not close_raw or close_raw == "-":
+            continue
+        try:
+            px = float(close_raw)
+        except ValueError:
+            continue
+        if not np.isfinite(px) or px <= 0:
+            continue
+        if series == "EQ":
+            eq_prices[sym] = px
+        elif series == "BE":
+            be_prices[sym] = px
+
+    for sym, px in be_prices.items():
+        eq_prices.setdefault(sym, px)
+    return eq_prices
+
+
+def fetch_nse_bhavcopy_closes(target_date: date, timeout: int = 15) -> dict[str, float]:
+    """Fetch official NSE EOD equity/ETF close prices for `target_date`."""
+    url = NSE_BHAVCOPY_URL_TMPL.format(ddmmyyyy=target_date.strftime("%d%m%Y"))
+    try:
+        resp = requests.get(url, headers=BROWSER_HEADERS, timeout=timeout)
+        resp.raise_for_status()
+        prices = parse_nse_bhavcopy_csv(resp.text)
+        logger.info("Fetched %d NSE bhavcopy closes for %s", len(prices), target_date.isoformat())
+        return prices
+    except Exception as exc:
+        logger.warning("NSE bhavcopy fetch failed for %s (%s): %s", target_date.isoformat(), url, exc)
+        return {}
+
+
+def parse_nse_index_close_csv(text: str, index_name: str = "Nifty 50") -> float | None:
+    """Parse NSE ind_close_all_DDMMYYYY.csv and return Closing Index Value for `index_name`."""
+    target = index_name.strip().lower()
+    reader = csv.DictReader(io.StringIO(text))
+    for row in reader:
+        clean = {str(k).strip().lower(): str(v).strip() for k, v in row.items() if k is not None}
+        if clean.get("index name", "").lower() != target:
+            continue
+        raw_val = clean.get("closing index value", "")
+        if not raw_val or raw_val == "-":
+            return None
+        try:
+            val = float(raw_val)
+        except ValueError:
+            return None
+        return val if np.isfinite(val) and val > 0 else None
+    return None
+
+
+def fetch_nse_index_close(
+    target_date: date,
+    index_name: str = "Nifty 50",
+    timeout: int = 15,
+) -> float | None:
+    """Fetch official NSE EOD index close value for `target_date`."""
+    url = NSE_INDEX_CLOSE_URL_TMPL.format(ddmmyyyy=target_date.strftime("%d%m%Y"))
+    try:
+        resp = requests.get(url, headers=BROWSER_HEADERS, timeout=timeout)
+        resp.raise_for_status()
+        val = parse_nse_index_close_csv(resp.text, index_name=index_name)
+        if val is not None:
+            logger.info("Fetched NSE %s close %.2f for %s", index_name, val, target_date.isoformat())
+        return val
+    except Exception as exc:
+        logger.warning("NSE index close fetch failed for %s (%s): %s", target_date.isoformat(), url, exc)
+        return None
 
 
 def parse_dividend_amount(subject: str) -> float | None:

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import copy
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, Mapping
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -17,6 +18,10 @@ from s4.costs import (
     max_affordable_qty,
 )
 from s4.data import is_etf_symbol
+
+
+IST = ZoneInfo("Asia/Kolkata")
+MARKET_CLOSE_CUTOFF = time(15, 45)
 
 
 def parse_holidays(cfg: Mapping[str, Any]) -> set[date]:
@@ -68,6 +73,70 @@ def shift_trading_days(d: date, n: int, holidays: set[date]) -> date:
         if is_trading_day(cur, holidays):
             remaining -= 1
     return cur
+
+
+def latest_completed_trading_day(now_ist: datetime, holidays: set[date]) -> date:
+    """Return latest completed NSE trading day relative to `now_ist` (15:45 IST cutoff)."""
+    if now_ist.tzinfo is not None:
+        now_ist = now_ist.astimezone(IST)
+    today = now_ist.date()
+    if is_trading_day(today, holidays) and now_ist.time() >= MARKET_CLOSE_CUTOFF:
+        return today
+    cur = today - timedelta(days=1)
+    while not is_trading_day(cur, holidays):
+        cur -= timedelta(days=1)
+    return cur
+
+
+def expected_trading_days(start_d: date, end_d: date, holidays: set[date]) -> list[date]:
+    """Return sorted list of NSE trading days in [start_d, end_d] inclusive."""
+    if start_d > end_d:
+        return []
+    days: list[date] = []
+    cur = start_d
+    while cur <= end_d:
+        if is_trading_day(cur, holidays):
+            days.append(cur)
+        cur += timedelta(days=1)
+    return days
+
+
+def replay_portfolio_as_of(
+    trades_df: pd.DataFrame,
+    start_capital: float,
+    as_of: date,
+) -> dict[str, Any]:
+    """Replay trades.csv up to and including `as_of` to reconstruct cash and holdings."""
+    cash = float(start_capital)
+    positions: dict[tuple[str, str], int] = {}
+    trade_count = 0
+
+    if trades_df is not None and not trades_df.empty:
+        as_of_str = as_of.isoformat()
+        for _, row in trades_df.iterrows():
+            trade_date = str(row["date"]).strip()[:10]
+            if not trade_date or trade_date > as_of_str:
+                continue
+            sleeve = str(row["sleeve"]).strip()
+            side = str(row["side"]).strip().upper()
+            sym = str(row["symbol"]).strip().upper()
+            qty = int(round(float(row["qty"])))
+            net_val = float(row["net_val"])
+            if side == "BUY":
+                cash -= net_val
+                positions[(sleeve, sym)] = positions.get((sleeve, sym), 0) + qty
+                trade_count += 1
+            elif side == "SELL":
+                cash += net_val
+                positions[(sleeve, sym)] = positions.get((sleeve, sym), 0) - qty
+                trade_count += 1
+
+    holdings = [
+        {"sleeve": slv, "symbol": sym, "qty": qty}
+        for (slv, sym), qty in positions.items()
+        if qty > 0
+    ]
+    return {"cash": cash, "holdings": holdings, "trade_count": trade_count}
 
 
 def compute_universe_and_ranks(
